@@ -121,6 +121,18 @@ body:not([data-state="intro"]) .intro { opacity: 0; visibility: hidden; transiti
   .row input:focus { box-shadow: inset 0 0 0 2px var(--ember); }
 }
 
+/* Điện thoại cầm dọc: hai nút dời tầm nhìn ở góc dưới, vừa tầm ngón cái */
+.look { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  .phone .look { display: contents; }
+  .look button { position: fixed; z-index: 2; bottom: max(14px, env(safe-area-inset-bottom)); width: 46px; height: 46px; padding: 12px; border: 0; border-radius: 50%; background: rgba(10, 26, 53, .66); color: var(--ice); box-shadow: inset 0 0 0 1.5px rgba(185, 207, 234, .55); cursor: pointer; transition: opacity .3s, visibility 0s; }
+  .look svg { display: block; width: 22px; height: 22px; }
+  #lookLeft { left: 14px; }
+  #lookRight { right: 14px; }
+  .look button:disabled { opacity: .35; }
+  body:is([data-state="draw"], :has(#nameInput:focus)) .look button { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+}
+
 /* Điện thoại xoay ngang */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .intro form { top: 14px; }

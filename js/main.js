@@ -4,6 +4,9 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STACKED = matchMedia('(max-aspect-ratio: 1/1), (max-width: 900px) and (min-height: 521px)');
   const light = Math.min(innerWidth, innerHeight) < 620;    // điện thoại: ít hạt và ít chữ hơn
+  /* Điện thoại cầm dọc: xếp cảnh gọn vào khung và cho vuốt ngang để ngắm hai bên. Máy tính không dùng phần này */
+  const PHONE = light && /Mobi/i.test(navigator.userAgent), upright = () => PHONE && STACKED.matches; document.documentElement.classList.toggle('phone', PHONE);
+  const look = { x: 0, goal: 0, stops: [-8.2, -4.4, 0, 5.8] };
 
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true, powerPreference: 'high-performance' }); }
@@ -51,15 +54,18 @@
   /* Xếp lửa trại, người tuyết, giàn pháo, gấu nướng kẹo theo bố cục dọc hoặc ngang */
   function arrange(st, roomy) {
     world.placeFire(st, roomy); fw.place(st); writing.place(st);
-    const f = world.fire.position, k = world.fire.scale.x, a = st ? -2.3 : -2.0; cub.path.x = f.x + Math.sin(a) * 1.35 * k; cub.path.z = f.z + Math.cos(a) * 1.35 * k * .7; cub.path.face = Math.atan2(f.x - cub.path.x, f.z - cub.path.z); cub.hold.scale.setScalar(st ? .7 : .86);
+    const snug = st && PHONE; if (snug) {                      // kéo lửa trại, người tuyết, giàn pháo vào trong mép màn hình dọc
+      const d = world.dressing, y = Ground.y(2.08, 3.7); world.fire.position.set(-1.9, Ground.y(-1.9, 3.5), 3.5); d.snowman.position.set(2.08, y - .03, 3.7); d.snowman.scale.setScalar(.62); d.snowShade.position.set(2.08, y + .03, 3.7); fw.mortars[0].place(-.92, 3.95, .12, .42); fw.mortars[1].place(1.05, 3.95, -.12, .42);
+    }
+    const f = world.fire.position, k = world.fire.scale.x, a = snug ? -2.65 : st ? -2.3 : -2.0; cub.path.x = f.x + Math.sin(a) * 1.35 * k; cub.path.z = f.z + Math.cos(a) * 1.35 * k * .7; cub.path.face = Math.atan2(f.x - cub.path.x, f.z - cub.path.z); cub.hold.scale.setScalar(st ? .7 : .86);
     cub.pos.set(cub.path.x, Ground.y(cub.path.x, cub.path.z), cub.path.z); cub.heading = cub.path.face; cub.hold.position.copy(cub.pos); cub.hold.rotation.y = cub.heading;
-    for (const w of walkers) { if (w.path.sx) w.path.sx = st ? .84 : 1; }
+    for (const w of walkers) { if (w.path.sx) w.path.sx = snug ? .76 : st ? .84 : 1; }
   }
   function frameFx(px) { const k = px / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))); santa.u.uPx.value = snow.u.uPx.value = clumps.u.uPx.value = fw.u.uPx.value = k; if (tree) tree.U.uPx.value = k; return k; }
 
   /* Chọn khoảng cách máy quay để cây (cao ~7,9 đơn vị kể cả lề) vừa khít vùng trống của giao diện */
   function target() {
-    const st = STACKED.matches, tan = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), fitW = 5.5 / (tan * W / H);
+    const st = STACKED.matches, tan = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), fitW = (upright() ? 6.6 : 5.5) / (tan * W / H);
     if (state === 'intro' || state === 'loading') return st ? { d: Math.max(13, 5.4 / (tan * W / H) + 3.3), h: 5.6, ly: 1.5, cx: .5, cy: .60 } : { d: 12.6, h: 3.7, ly: 1.9, cx: .5, cy: .56 };
     let top = H * .02, bottom = H * .97, cx = .5;
     if (state === 'done') { if (st) { top = $('greeting').offsetTop + $('greeting').offsetHeight + 4; bottom = $('actions').offsetTop - 4; } else cx = .665; }
@@ -72,10 +78,13 @@
     const st = STACKED.matches, first = state === 'intro' || state === 'loading', g = st ? (first ? { x: .094, y: .186 } : { x: .098, y: .165 }) : first ? { x: .37, y: .142 } : { x: .262, y: .236 };
     sky.x = damp(sky.x, g.x, k, dt); sky.y = damp(sky.y, g.y, k, dt); moon.uMoon.value.set(sky.x, sky.y, -1); moon.uMoonR.value = st ? (first ? .031 : .037) : .052;
   }
+  let swipe = null;
+  function turn(x) { look.goal = clamp(x, look.stops[0], look.stops[3]); $('lookLeft').disabled = look.goal < look.stops[0] + .6; $('lookRight').disabled = look.goal > look.stops[3] - .6; }
   function aimCamera(dt, t) {
-    const g = target(), k = snapped ? (state === 'draw' ? .75 : 1.5) : 99; placeMoon(k, dt); snapped = true; for (const i in g) shot[i] = damp(shot[i], g[i], k, dt);
+    const g = target(), k = snapped ? (state === 'draw' ? .75 : 1.5) : 99; placeMoon(k, dt); if (!snapped && PHONE) Object.assign(shot, g); snapped = true; for (const i in g) shot[i] = damp(shot[i], g[i], k, dt);
+    look.x = upright() ? damp(look.x, look.goal, swipe && swipe.moved ? 18 : 4, dt) : 0;
     mouse.sx = damp(mouse.sx, mouse.x, 2.5, dt); mouse.sy = damp(mouse.sy, mouse.y, 2.5, dt); const az = calm ? 0 : mouse.sx * .07 + Math.sin(t * .13) * .035, sh = Air.gust * .02;
-    cam.position.set(Math.sin(az) * shot.d + Math.sin(t * 17) * sh, shot.h - mouse.sy * .35 + Math.sin(t * 13) * sh, Math.cos(az) * shot.d); cam.lookAt(0, shot.ly, 0); cam.setViewOffset(W, H, W * (.5 - shot.cx), H * (.5 - shot.cy), W, H); cam.updateMatrixWorld();
+    cam.position.set(look.x + Math.sin(az) * shot.d + Math.sin(t * 17) * sh, shot.h - mouse.sy * .35 + Math.sin(t * 13) * sh, Math.cos(az) * shot.d); cam.lookAt(look.x, shot.ly, 0); cam.setViewOffset(W, H, W * (.5 - shot.cx), H * (.5 - shot.cy), W, H); cam.updateMatrixWorld();
   }
 
   /* ---------- tiến trình ---------- */
@@ -139,7 +148,7 @@
       if (state === 'draw' && clock > plan.end) finale();
     } else treeShadow.material.opacity = 0;
     if (state === 'done' && clock > nextShot) { shoot(); nextShot = clock + (clock - showAt < 30 ? 1.5 + Math.random() * 1.8 : 4 + Math.random() * 4); }
-    const ctx = { cam: cam.position, walkers, prints, wide: Math.min(11.5, half(-7) * W / H * .95) }; for (const w of walkers) w.update(dt, t, ctx);
+    const ctx = { cam: cam.position, walkers, prints, wide: Math.min(11.5, half(-7) * W / H * .95 + Math.abs(look.x)) }; for (const w of walkers) w.update(dt, t, ctx);
     prints.update(dt); snow.update(t); storm.update(t); clumps.update(dt); fw.update(dt); if (!calm) { if (!santa.update(dt, t) && (state === 'done' || (state === 'intro' && H > 520)) && (santa.next -= dt) < 0) { ride(); santa.next = 20 + Math.random() * 16; } } gifts.update(dt, t, cam, W, H, state === 'intro' ? (STACKED.matches ? .48 : .44) : STACKED.matches ? .42 : .47); hearts.update(dt); $('frost').style.opacity = (Air.gust * .9).toFixed(3); renderer.render(scene, cam);
   }
 
@@ -149,12 +158,12 @@
   const fit = () => input.style.setProperty('--input-size', `${clamp(1.5 * 17 / Math.max(17, Array.from(input.value).length), 1.1, 1.5)}rem`);
   const loadFont = name => Promise.race([document.fonts.load(`400 40px ${DISPLAY_FONT}`, name || 'Tên bạn').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   let typing = 0; async function rewrite() { const id = ++typing, n = tidy(input.value); await loadFont(n); if (id === typing && state === 'intro') writing.write(n); }
-  input.addEventListener('input', () => { error.textContent = ''; input.removeAttribute('aria-invalid'); fit(); rewrite(); });
+  input.addEventListener('input', () => { error.textContent = ''; input.removeAttribute('aria-invalid'); turn(0); fit(); rewrite(); });
 
   $('nameForm').addEventListener('submit', async e => {
     e.preventDefault(); if (state !== 'intro') return; const name = tidy(input.value);
     if (!/[\p{L}\p{N}]/u.test(name)) { error.textContent = 'Tuyết vẫn còn trống. Bạn viết tên vào ô trên nhé.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-    state = 'loading'; gifts.hush(); input.blur(); if (MusicBox.start(2)) $('player').hidden = false;    // phải gọi ngay trong cú bấm
+    state = 'loading'; turn(0); gifts.hush(); input.blur(); if (MusicBox.start(2)) $('player').hidden = false;    // phải gọi ngay trong cú bấm
     await loadFont(name); writing.write(name); writing.fade = 1;
     tree = new NameTree(name, { light, calm, scene, snowLetters: writing.letters }); scene.add(tree.root); frameFx(H * renderer.getPixelRatio());
     plan = calm ? { go: .1, span: .6, lights: 1, lightT: .6, balls: 1, ballT: .5, star: 1.5, starT: .3, end: 2 } : { go: .9, span: tree.span, lights: 12.1, lightT: 2.5, balls: 12.3, ballT: 1.9, star: 14.2, starT: 1.2, end: 15.5 };
@@ -163,7 +172,7 @@
     state = 'draw'; clock = 0; document.body.dataset.state = 'draw'; $('intro').inert = true; Air.next = Math.max(Air.next, 5);
   });
   $('againBtn').addEventListener('click', () => {
-    gifts.hush();
+    gifts.hush(); turn(0);
     state = 'intro'; document.body.dataset.state = 'intro'; $('result').classList.remove('show'); $('result').hidden = true; tree.dispose(); tree = null; grab = null; $('intro').inert = false; input.value = ''; fit(); writing.fade = 0; writing.glow = 0; rewrite(); input.focus({ preventScroll: true });
   });
   const setMute = m => { $('muteBtn').setAttribute('aria-pressed', m); $('muteBtn').setAttribute('aria-label', m ? 'Bật nhạc' : 'Tắt nhạc'); };
@@ -176,13 +185,14 @@
   function animalHit() { let best = null, bd = 1e9; for (const w of walkers) { const s = w.hold.scale.x, d = ray.ray.distanceToPoint(w.center(tmp)); if (d < Math.max(.3, w.h * .58 * s)) { const z = tmp.distanceTo(cam.position); if (z < bd) { bd = z; best = w; } } } return best && { w: best, z: bd }; }
 
   el.addEventListener('pointerdown', e => {
+    if (upright() && !swipe && (state === 'done' || state === 'intro')) swipe = { id: e.pointerId, x0: e.clientX, x: e.clientX, from: look.x, v: 0, at: e.timeStamp, moved: false, sky: false };
     aim(e); const p = treeHit(), a = animalHit(), g = state === 'loading' ? null : gifts.hit(ray.ray);
     let m = rackHit(true);                                  // rìa vùng chạm của giàn pháo nhường cho hộp quà phía sau
     if (g && (!p || g.z < p.distanceTo(cam.position) + .3) && (!a || g.z < a.z + .2) && (!m || g.z < m.z)) { gifts.tap(g.box); return; }
     m = m || rackHit(); if (m && (!p || m.z < p.distanceTo(cam.position)) && (!a || m.z < a.z + .3)) { ignite(m); return; }
     if (a && (!p || a.z < p.distanceTo(cam.position) + .4)) { a.w.joy = 1.8; a.w.gaze = 'cam'; a.w.jump(2.8); hearts.puff(a.w.center(tmp.clone()).add(new THREE.Vector3(0, a.w.h * .5, 0)), 7); MusicBox.squeak(a.w.voice); return; }
-    if (p) { grab = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, turn: false }; el.setPointerCapture(e.pointerId); tree.touch(0, p, ray.ray.direction, 1); tree.poke(p, ray.ray.direction, 1); clumps.drop(p, 60, .6, ray.ray.direction); MusicBox.rustle(1); return; }
-    if (state === 'done' && e.clientY < H * .62) shoot(undefined, e.clientX / W, e.clientY / H);
+    if (p) { swipe = null; grab = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, turn: false }; el.setPointerCapture(e.pointerId); tree.touch(0, p, ray.ray.direction, 1); tree.poke(p, ray.ray.direction, 1); clumps.drop(p, 60, .6, ray.ray.direction); MusicBox.rustle(1); return; }
+    if (state === 'done' && e.clientY < H * .62) { if (swipe) swipe.sky = true; else shoot(undefined, e.clientX / W, e.clientY / H); }
   });
   el.addEventListener('pointermove', e => {
     aim(e); if (!tree || state !== 'done') { if (e.pointerType === 'mouse') el.style.cursor = rackHit() || gifts.hit(ray.ray) ? 'pointer' : ''; return; } const p = treeHit();
@@ -192,7 +202,19 @@
       if (p) { tree.root.updateMatrixWorld(); tree.touch(0, p, ray.ray.direction, .85); if ((rustle += Math.abs(dx)) > 90) { rustle = 0; clumps.drop(p, 8, .35, ray.ray.direction); MusicBox.rustle(.5); } }
     } else if (e.pointerType === 'mouse') { if (p) tree.touch(1, p, ray.ray.direction, .38); else tree.release(1); el.style.cursor = p || animalHit() ? 'grab' : 'pointer'; }
   });
-  addEventListener('pointermove', e => { mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / H * 2 - 1; });
+  /* Vuốt ngang để dời tầm nhìn; chạm không vuốt lên trời thì vẫn bắn pháo hoa */
+  addEventListener('pointermove', e => {
+    if (!swipe || swipe.id !== e.pointerId) return; if (!swipe.moved && Math.abs(e.clientX - swipe.x0) < 9) return;
+    if (!swipe.moved) { swipe.moved = true; swipe.x0 = swipe.x = e.clientX; swipe.from = look.x; swipe.at = e.timeStamp; }
+    const per = 2 * half(0) * W / H / W * 1.35, gap = Math.max(1, e.timeStamp - swipe.at); swipe.v = lerp(swipe.v, -(e.clientX - swipe.x) * per / gap, .4); swipe.x = e.clientX; swipe.at = e.timeStamp; turn(swipe.from - (e.clientX - swipe.x0) * per);
+  });
+  const lift = e => {
+    if (!swipe || swipe.id !== e.pointerId) return; const s = swipe; swipe = null;
+    if (s.moved) { if (e.timeStamp - s.at < 80) turn(look.goal + clamp(s.v * 260, -3, 3)); } else if (s.sky && e.type === 'pointerup' && state === 'done') shoot(undefined, e.clientX / W, e.clientY / H);
+  }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  $('lookLeft').addEventListener('click', () => turn([...look.stops].reverse().find(s => s < look.goal - .6) ?? look.stops[0]));
+  $('lookRight').addEventListener('click', () => turn(look.stops.find(s => s > look.goal + .6) ?? look.stops[3]));
+  addEventListener('pointermove', e => { if (swipe && swipe.moved) return; mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / H * 2 - 1; });
   const drop = e => { if (grab && grab.id === e.pointerId) { grab = null; tree && tree.release(0); } }; addEventListener('pointerup', drop); addEventListener('pointercancel', drop); el.addEventListener('pointerleave', () => tree && tree.release(1));
 
   /* ---------- ảnh lưu: trọn khung cảnh, khổ ngang 16:9 trên mọi máy ---------- */
